@@ -105,8 +105,10 @@ bevara test clip.mp4 --accessors <dir>    # does this combination really decode 
 bevara bench clip.mp4 --accessors <dir> -W "isobmff_1;h264bsd_1" -W "isobmff_1;libde265_1"
 ```
 
-These run the real pipeline and need the player's main module
-(`mm_solver_1.0.1.js` and `mm_solver_1.0.1.wasm`) in `<dir>`, next to the accessors.
+These run the real pipeline and need a solver in `<dir>`, next to the
+accessors: `mm_solver_1.0.9.js` and `mm_solver_1.0.9.wasm` first, otherwise
+`mm_solver_minimal_1.0.1` (same pipelines, but no per-filter statistics), or
+any other solver the accessors list in `using`.
 
 `bevara --help` lists every command; `bevara <command> --help` details one.
 

@@ -111,8 +111,8 @@ export function validateManifest(m, { forPublish = false } = {}) {
   if (m.keywords !== undefined && !isStrArray(m.keywords)) errors.push('"keywords" must be an array of strings');
   if (m.using !== undefined) {
     if (!isStrArray(m.using) || !m.using.length || !m.using.every((u) => splitModule(u)))
-      errors.push('"using" must list the solvers the module links against, as pages name them (["mm_solver_1.0.1"], ["mm_solver_minimal_1.0.1", "mm_solver_1.0.1"])');
-  } else if (forPublish && !runtime && !tags) errors.push('"using" must list the runtimes (solvers) the filter links against, as pages name them: ["mm_solver_minimal_1.0.1"], ["mm_solver_1.0.1"] - each must be published on the registry');
+      errors.push('"using" must list the solvers the module links against, as pages name them (["mm_solver_1.0.9"], ["mm_solver_minimal_1.0.1", "mm_solver_1.0.9"])');
+  } else if (forPublish && !runtime && !tags) errors.push('"using" must list the runtimes (solvers) the filter links against, as pages name them: ["mm_solver_minimal_1.0.1"], ["mm_solver_1.0.9"] - each must be published on the registry');
   if (m.license !== undefined && !isStr(m.license)) errors.push('"license" must be a string (SPDX identifier)');
   if (m.license === undefined && forPublish) warnings.push('no licence: add a LICENCE file (an "SPDX-License-Identifier:" line makes it exact)');
   // Patent status: any status is published and served, but users are told.
