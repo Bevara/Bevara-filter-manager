@@ -48,7 +48,13 @@ defines. A page loads one solver (the loader keeps the first), so `probe` and
 `update-page` pick one that every chosen accessor lists, and report the
 accessors that cannot share one. Without `using`, a module is taken to work with
 any solver, and publishing warns. To check a module's imports against a solver,
-see `AGENTS.md` in the player repository.
+list its `env`, `GOT.mem` and `GOT.func` imports (`wasm-dis`), remove those the
+module exports itself (weak symbols, C++ template instances) and those the
+solver's `.wasm` exports; the runtime ones (`memory`, `__stack_pointer`,
+`__memory_base`, `__table_base`, `__indirect_function_table`) and the
+`invoke_*` trampolines, which the solver's JS glue provides, are always there.
+Whatever is left is unresolved: a `GOT.*` import stops the module from loading,
+a plain `env` function fails on its first call.
 
 **The licence comes from the `LICENCE` file** (or `LICENSE`, `COPYING`) at the
 root of the repository, not from the manifest. Start it with an SPDX tag to state
