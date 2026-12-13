@@ -28,6 +28,7 @@ The existing manifests are published as they are:
     "extension": { "jxl": "img" },    // file extensions read, and the element that shows them
     "using": ["mm_solver_minimal_1.0.1", "mm_solver_1.0.9"],   // solvers the module links against (default: any)
     "patents": { "status": "royalty-free", "checked": "2026-10-16" },   // see "Patent status" below
+    "status": "stable",               // optional, see "Release status" below
     "sources": "https://github.com/Bevara/libjxl",
     "filter_source": { "jxldec": "dec_jxl.c", "rfjxl": "reframe_jxl.c" }
 }
@@ -156,6 +157,22 @@ and `/filters`, in the `X-Bevara-Patents` and `X-Bevara-Patents-Notice`
 headers of every served file, and by the CLI (`install`, `update-page`,
 `probe`, `filters`, `info`, `audit`). The capability query's `IP` condition
 excludes them. `licence_required` and `georestrictions` are gone.
+
+### Release status
+
+A version may say how far along it is, which the registry shows in its
+catalog, in `/filters`, the version documents and `/accessors/index.json`:
+
+```jsonc
+"status": "experimental"   // latest | stable | experimental | in-development | unknown
+```
+
+It is optional: a version that does not say is `unknown`. `"In development"`
+and `"in_development"` are read as `in-development`. The owners change it
+afterwards without republishing, for one version, a range or the latest:
+`bevara status mm_solver@1.0.9 stable`, `bevara status theora@"<1.2.0"
+experimental`; `unknown` clears it. Filters, runtimes and tags packages
+take it alike.
 
 ### Runtimes
 

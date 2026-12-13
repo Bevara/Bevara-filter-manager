@@ -34,7 +34,7 @@ in paths (`/filters/bevara%3Atheora`), except in `/accessors/bevara:theora_1.was
 ## Transparency log
 Every accepted publish appends `{seq, prevHash, hash, record, signature, keyId}` to a
 hash chain: `hash = sha256(prevHash ‖ sha256(canonical(record)) ‖ signature)`, genesis
-`prevHash = 0…0`. Publish records are signed by the publisher; `yank` / `deprecate`
+`prevHash = 0…0`. Publish records are signed by the publisher; `yank` / `deprecate` / `status`
 records by the registry key. A **checkpoint** `{seq, head, timestamp, keyId}` is signed
 by the registry key and returned with every publish, `/-/audit` and `/accessors/index.json`.
 | Method | Path | Notes |
@@ -54,7 +54,7 @@ The registry checks the record against the uploaded bytes, the key against the t
 ## Catalog
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/filters?q=&support=&format=&limit=&offset=` | list / search |
+| GET | `/filters?q=&support=&format=&status=&limit=&offset=` | list / search; `status` keeps the packages whose latest version has it |
 | GET | `/filters/:name` | packument: `dist-tags`, `versions{}`, `owners`, `time`, `advisories`, `deprecated` |
 | GET | `/filters/:name/:version` | exact version, `latest`, or a semver range |
 | GET | `/filters/:name/-/:name-:version.tgz` | tarball |
@@ -64,7 +64,7 @@ Each version document is the published manifest plus:
 ```json
 "dist": { "file": "theora_1.wasm", "wasm": "…/accessors/theora/1.2.0/theora_1.wasm", "tarball": "…", "integrity": "sha256-…", "size": 36864, "brSize": 15360 },
 "wasm": { "exports": ["…"], "imports": 12, "needed": [], "customSections": ["dylink.0", "name"] },
-"publishedAt": "…", "publishedBy": "alice", "deprecated": null, "downloads": 42
+"publishedAt": "…", "publishedBy": "alice", "status": "stable", "deprecated": null, "downloads": 42
 ```
 
 ## Publishing (auth)
@@ -74,6 +74,7 @@ Each version document is the published manifest plus:
 | DELETE | `/filters/:name/:version` | unpublish one version (owner/admin) |
 | DELETE | `/filters/:name` | unpublish everything (owner/admin) |
 | POST | `/filters/:name/deprecate` | `{version?: range, message}` (empty message clears) |
+| POST | `/filters/:name/status` | `{version?: range (default: the latest), status}`: `latest`, `stable`, `experimental`, `in-development`, `unknown` (clears); owners; recorded in the log as a `status` record |
 | PUT/DELETE | `/filters/:name/owners/:user` | manage owners |
 
 ### Accessor-name uniqueness
@@ -127,6 +128,16 @@ record adds `tagsSha256: {script: sha256}`. Each script is served at
 script to the tag it builds on; the index gives it per script (`"extends":
 "universal-canvas_1"`, or `null`), which tells `update-page --tags` the element
 a tag stands for.
+
+## Release status
+
+Every version has a `status`: `latest`, `stable`, `experimental`,
+`in-development`, or `unknown` when its publisher said nothing. It comes from
+`"status"` in bevara.json at publish and is changed by the owners with `POST
+/filters/:name/status`. `/filters` gives the latest version's, the version
+documents and `/accessors/index.json` (filters, runtimes, tags) their own, and
+`/-/audit` the audited version's. It is informative: selection and the
+`/accessors/<name>_<N>.wasm` resolution ignore it.
 
 ## Patent status
 

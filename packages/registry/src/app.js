@@ -12,7 +12,7 @@ import { Ledger } from './ledger.js';
 import { Stats } from './stats.js';
 import { extractTarball } from './tarball.js';
 import { inspectWasm, accessorFileName } from './wasm.js';
-import { validateManifest, normalizeManifest, publicManifest, patentNotice, NAME_RE, PART_RE, fullName, splitName, shortName, splitModule } from './manifest.js';
+import { validateManifest, normalizeManifest, publicManifest, patentNotice, RELEASE_STATUSES, releaseStatus, NAME_RE, PART_RE, fullName, splitName, shortName, splitModule } from './manifest.js';
 import { verifyRecord, keyIdOf, canonicalize } from './sig.js';
 import { Router, HttpError, json, html, redirect, readBody, readJson, readForm, sendFile, bearer } from './http.js';
 import { catalogPage, loginFormPage, tokenPage } from './ui.js';
@@ -156,6 +156,9 @@ export function createApp(config = {}) {
     return h;
   };
 
+  // A version's release status: set by its owners, declared at publish, or unknown.
+  const statusOf = (row) => row.status ?? 'unknown';
+
   function versionDoc(req, row) {
     const m = JSON.parse(row.manifest);
     const base = baseUrl(req);
@@ -182,6 +185,7 @@ export function createApp(config = {}) {
       wasm: row.wasm_info ? (({ signature, ...rest }) => rest)(JSON.parse(row.wasm_info)) : undefined,
       publishedAt: row.published_at,
       publishedBy: row.published_by,
+      status: statusOf(row),
       deprecated: row.deprecated,
       downloads: row.downloads,
     };
@@ -348,15 +352,16 @@ export function createApp(config = {}) {
   router.get('/filters', (req, res, { url }) => {
     const term = (url.searchParams.get('q') ?? '').trim().toLowerCase();
     const support = url.searchParams.get('support');
+    const status = url.searchParams.get('status') ? releaseStatus(url.searchParams.get('status')) : null;
     const format = url.searchParams.get('format')?.toLowerCase();
     const ns = url.searchParams.get('namespace');
     const limit = Math.min(parseInt(url.searchParams.get('limit') ?? '100', 10) || 100, 1000);
     const offset = parseInt(url.searchParams.get('offset') ?? '0', 10) || 0;
-    const rows = db.prepare('SELECT f.*, v.manifest, v.abi, v.wasm_file, v.wasm_size, v.wasm_br_size FROM filters f LEFT JOIN versions v ON v.name = f.name AND v.version = f.latest ORDER BY f.name').all();
+    const rows = db.prepare('SELECT f.*, v.manifest, v.abi, v.wasm_file, v.wasm_size, v.wasm_br_size, v.status FROM filters f LEFT JOIN versions v ON v.name = f.name AND v.version = f.latest ORDER BY f.name').all();
     let out = rows.map((r) => {
       const m = r.manifest ? JSON.parse(r.manifest) : {};
       return {
-        name: r.name, namespace: splitName(r.name).namespace, latest: r.latest, description: r.description, deprecated: r.deprecated,
+        name: r.name, namespace: splitName(r.name).namespace, latest: r.latest, status: r.latest ? statusOf(r) : null, description: r.description, deprecated: r.deprecated,
         kind: m.kind ?? 'filter', using: m.using, builtins: m.builtins, tags: m.tags, extends: m.extends, emsdk: m.emsdk, abi: r.abi, file: r.wasm_file, size: r.wasm_size, brSize: r.wasm_br_size,
         filters: m.filters ?? [], support: m.support ?? [], formats: m.formats ?? [], keywords: m.keywords ?? [],
         license: m.license, patents: m.patents ?? null, priority: m.priority,
@@ -367,6 +372,7 @@ export function createApp(config = {}) {
     if (support) out = out.filter((f) => f.support.includes(support));
     if (format) out = out.filter((f) => f.formats.some((x) => x.toLowerCase() === format));
     if (ns) out = out.filter((f) => f.namespace === ns);
+    if (status) out = out.filter((f) => f.status === status);
     stats.track(req, 'search');
     json(res, 200, { total: out.length, filters: out.slice(offset, offset + limit) });
   });
@@ -433,7 +439,7 @@ export function createApp(config = {}) {
     return latestRows().filter((r) => kindOf(r) === 'tags').flatMap((r) => {
       const m = JSON.parse(r.manifest);
       return filesOf(r).map((f) => ({
-        name: r.name, version: r.version, file: f.file, url: `${base}/accessors/${encodeURIComponent(r.name)}/${r.version}/${f.file}`, integrity: 'sha256-' + b64(f.sha256), size: f.size, patents: m.patents ?? null,
+        name: r.name, version: r.version, file: f.file, url: `${base}/accessors/${encodeURIComponent(r.name)}/${r.version}/${f.file}`, integrity: 'sha256-' + b64(f.sha256), size: f.size, patents: m.patents ?? null, status: statusOf(r),
         extends: m.extends?.[f.file] ?? null,
       }));
     });
@@ -444,7 +450,7 @@ export function createApp(config = {}) {
     return latestRows().filter(isRuntime).map((r) => {
       const m = JSON.parse(r.manifest); const js = jsOf(r); const info = r.wasm_info ? JSON.parse(r.wasm_info) : {};
       const at = (f) => `${base}/accessors/${encodeURIComponent(r.name)}/${r.version}/${f}`;
-      return { name: r.name, version: r.version, abi: r.abi, module: r.wasm_file.replace(/\.wasm$/, ''), description: m.description, builtins: m.builtins, emsdk: m.emsdk, license: m.license, patents: m.patents ?? null, projects: m.projects,
+      return { name: r.name, version: r.version, abi: r.abi, module: r.wasm_file.replace(/\.wasm$/, ''), description: m.description, builtins: m.builtins, emsdk: m.emsdk, license: m.license, patents: m.patents ?? null, status: statusOf(r), projects: m.projects,
         file: r.wasm_file, url: at(r.wasm_file), integrity: 'sha256-' + b64(r.wasm_sha256), size: r.wasm_size, brSize: r.wasm_br_size,
         js: js?.file, jsUrl: js && at(js.file), jsIntegrity: js && 'sha256-' + b64(js.sha256), jsSize: js?.size, keyId: info.signature?.keyId, logSeq: info.signature?.logSeq };
     });
@@ -452,7 +458,7 @@ export function createApp(config = {}) {
   const indexEntries = (req) => {
     const base = baseUrl(req);
     return latestRows().filter((r) => kindOf(r) === 'filter')
-      .map((r) => { const m = JSON.parse(r.manifest); const info = r.wasm_info ? JSON.parse(r.wasm_info) : {}; return { name: r.name, version: r.version, abi: r.abi, file: r.wasm_file, url: `${base}/accessors/${encodeURIComponent(r.name)}/${r.version}/${r.wasm_file}`, filters: m.filters, support: m.support, formats: m.formats, extension: m.extension, using: m.using, inputs: m.inputs, outputs: m.outputs, priority: m.priority, caps: m.caps, projects: m.projects, language: m.language ?? 'wasm', emsdk: m.emsdk, license: m.license, patents: m.patents ?? null, dependencies: m.dependencies, size: r.wasm_size, brSize: r.wasm_br_size, integrity: 'sha256-' + b64(r.wasm_sha256), keyId: info.signature?.keyId, logSeq: info.signature?.logSeq }; });
+      .map((r) => { const m = JSON.parse(r.manifest); const info = r.wasm_info ? JSON.parse(r.wasm_info) : {}; return { name: r.name, version: r.version, abi: r.abi, file: r.wasm_file, url: `${base}/accessors/${encodeURIComponent(r.name)}/${r.version}/${r.wasm_file}`, filters: m.filters, support: m.support, formats: m.formats, extension: m.extension, using: m.using, inputs: m.inputs, outputs: m.outputs, priority: m.priority, caps: m.caps, projects: m.projects, language: m.language ?? 'wasm', emsdk: m.emsdk, license: m.license, patents: m.patents ?? null, status: statusOf(r), dependencies: m.dependencies, size: r.wasm_size, brSize: r.wasm_br_size, integrity: 'sha256-' + b64(r.wasm_sha256), keyId: info.signature?.keyId, logSeq: info.signature?.logSeq }; });
   };
 
   router.get('/accessors/index.json', (req, res) => {
@@ -686,9 +692,9 @@ export function createApp(config = {}) {
       const wasmInfo = { exports: info.exports.map((e) => e.name), imports: info.imports.length, needed: info.dylink?.needed ?? [], customSections: info.customSections, signature: sigInfo,
         ...(js ? { js: { file: jsName, sha256: jsSha, size: js.length } } : {}),
         ...(tagsPkg ? { files: tagFiles.map((t) => ({ file: t.file, sha256: tagShas[t.file], size: t.data.length })) } : {}) };
-      db.prepare(`INSERT INTO versions (name, version, abi, manifest, wasm_file, wasm_sha256, wasm_size, wasm_br_size, tarball_sha256, tarball_size, wasm_info, published_by)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(name, version, manifest.abi, JSON.stringify(publicManifest(manifest)), wasmName, wasmSha, wasm.length, brSize, tarSha, tarball.length, JSON.stringify(wasmInfo), user.name);
+      db.prepare(`INSERT INTO versions (name, version, abi, manifest, wasm_file, wasm_sha256, wasm_size, wasm_br_size, tarball_sha256, tarball_size, wasm_info, published_by, status)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(name, version, manifest.abi, JSON.stringify(publicManifest(manifest)), wasmName, wasmSha, wasm.length, brSize, tarSha, tarball.length, JSON.stringify(wasmInfo), user.name, manifest.status && manifest.status !== 'unknown' ? manifest.status : null);
       refreshLatest(name);
       db.exec('COMMIT');
     } catch (e) {
@@ -753,6 +759,26 @@ export function createApp(config = {}) {
     ledger.appendOwn({ type: 'deprecate', name, message: msg, by: user.name });
     stats.track(req, 'deprecate', name);
     json(res, 200, { ok: true, deprecated: msg, name });
+  });
+
+  /* Release status, set by the owners: { version?: range (default: the latest
+   * version), status: latest | stable | experimental | in-development | unknown }.
+   * "unknown" clears it. Recorded in the log, like a deprecation. */
+  router.post('/filters/:name/status', async (req, res, { params }) => {
+    const user = requireAuth(req);
+    const name = validName(params.name);
+    const filter = q.filter.get(name);
+    if (!filter) throw new HttpError(404, `filter "${name}" not found`);
+    requireOwner(name, user);
+    const body = await readJson(req);
+    const status = releaseStatus(body.status);
+    if (!RELEASE_STATUSES.includes(status)) throw new HttpError(400, `status must be one of ${RELEASE_STATUSES.join(', ')} (got ${JSON.stringify(body.status ?? null)})`);
+    const all = q.versions.all(name).map((r) => r.version);
+    const targets = body.version ? all.filter((v) => v === body.version || (semver.validRange(body.version) && semver.satisfies(v, body.version, { includePrerelease: true }))) : [filter.latest].filter(Boolean);
+    if (!targets.length) throw new HttpError(404, `no version of "${name}" matches "${body.version ?? 'latest'}"`);
+    for (const v of targets) db.prepare('UPDATE versions SET status = ? WHERE name = ? AND version = ?').run(status === 'unknown' ? null : status, name, v);
+    ledger.appendOwn({ type: 'status', name, versions: targets, status, by: user.name });
+    json(res, 200, { ok: true, name, status, versions: targets });
   });
 
   router.put('/filters/:name/owners/:user', (req, res, { params }) => {
@@ -844,7 +870,7 @@ export function createApp(config = {}) {
       report[rawName] = {
         found: true, name, latest: filter.latest, deprecated: filter.deprecated,
         versions: rows.map((r) => ({ version: r.version, abi: r.abi, deprecated: r.deprecated })),
-        version: row ? { version: row.version, integrity: 'sha256-' + b64(row.wasm_sha256), deprecated: row.deprecated, publishedAt: row.published_at, license: m.license, patents: m.patents ?? null, signature: sig } : null,
+        version: row ? { version: row.version, status: statusOf(row), integrity: 'sha256-' + b64(row.wasm_sha256), deprecated: row.deprecated, publishedAt: row.published_at, license: m.license, patents: m.patents ?? null, signature: sig } : null,
         advisories,
       };
     }

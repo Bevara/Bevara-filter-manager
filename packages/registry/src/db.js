@@ -137,5 +137,10 @@ export function openDb(file = ':memory:') {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  // Columns added after the table was first created.
+  const has = (table, col) => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
+  // Release status of a version (latest, stable, experimental, in-development);
+  // NULL until its publisher says, which the API reports as "unknown".
+  if (!has('versions', 'status')) db.exec('ALTER TABLE versions ADD COLUMN status TEXT');
   return db;
 }

@@ -27,6 +27,7 @@ export const COMMANDS = {
   publish: { desc: 'Publish a filter to the registry', usage: '[dir]', mod: './commands/publish.js' },
   unpublish: { desc: 'Remove a published version (or a whole filter)', usage: '<filter[@version]>', mod: './commands/unpublish.js' },
   deprecate: { desc: 'Mark a filter or version range as deprecated', usage: '<filter[@range]> <message>', mod: './commands/deprecate.js' },
+  status: { desc: 'Set the release status of a filter or runtime: latest, stable, experimental, in-development, unknown', usage: '<filter[@range]> <status>', mod: './commands/status.js' },
   owner: { desc: 'Manage who can publish a filter', usage: '<add|rm|ls> [user] <filter>', mod: './commands/owner.js' },
   advisory: { desc: 'Manage security/quality advisories (admin)', usage: '<add|rm|ls> ...', mod: './commands/advisory.js' },
   log: { desc: 'Show or verify the registry transparency log', usage: '[filter] [--verify]', mod: './commands/log.js' },

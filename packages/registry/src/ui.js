@@ -16,6 +16,11 @@ input[type=search]{width:100%;padding:10px 12px;border:1px solid var(--line);bor
 .card:hover{border-color:var(--accent)}.card h3{margin:0 0 4px;font-size:16px}.card h3 small{color:var(--muted);font-weight:normal;margin-left:6px}
 .card p{margin:0 0 8px;color:var(--muted);font-size:13px}.tags span{display:inline-block;font-size:11px;padding:1px 7px;border:1px solid var(--line);border-radius:999px;margin:0 4px 4px 0;color:var(--muted)}
 .dep{color:var(--warn);font-size:12px}
+.st{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;margin-left:6px;vertical-align:2px;border:1px solid currentColor;white-space:nowrap}
+.st-latest{color:#0b5fff}.st-stable{color:#15803d}.st-experimental{color:#b45309}.st-in-development{color:#7c3aed}.st-unknown{color:var(--muted)}
+@media(prefers-color-scheme:dark){.st-latest{color:#7aa2ff}.st-stable{color:#4ade80}.st-experimental{color:#fbbf24}.st-in-development{color:#c4b5fd}}
+.bar{display:flex;gap:8px}.bar input{flex:1}select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);font-size:14px}
+.legend{margin:10px 0 0;font-size:12px;color:var(--muted)}.legend .st{margin:0 4px 0 0}
 pre{background:var(--bg);border:1px solid var(--line);padding:10px;border-radius:8px;overflow:auto;font-size:13px}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);max-width:720px;width:95%;padding:20px}
 dialog::backdrop{background:rgba(0,0,0,.4)}table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)}
@@ -23,24 +28,29 @@ a{color:var(--accent)}.muted{color:var(--muted)}.empty{color:var(--muted);paddin
 </style></head><body>
 <header><h1>${esc(name)}</h1><p>Bevara filter registry · <span id="count"></span> · <code>bevara config set registry <span id="origin"></span></code></p></header>
 <main>
-<input id="q" type="search" placeholder="Search filters by name, format, codec…" autofocus>
+<div class="bar"><input id="q" type="search" placeholder="Search filters by name, format, codec…" autofocus>
+<select id="st" aria-label="Status"><option value="">All statuses</option><option value="latest">Latest</option><option value="stable">Stable</option><option value="experimental">Experimental</option><option value="in-development">In development</option><option value="unknown">Unknown</option></select></div>
+<p class="legend">Status of the latest version, as its publisher states it: <span class="st st-latest">latest</span><span class="st st-stable">stable</span><span class="st st-experimental">experimental</span><span class="st st-in-development">in development</span><span class="st st-unknown">Unknown</span></p>
 <div id="grid" class="grid"></div>
 <dialog id="dlg"></dialog>
 </main>
 <script>
-const grid=document.getElementById('grid'),q=document.getElementById('q'),dlg=document.getElementById('dlg');
+const grid=document.getElementById('grid'),q=document.getElementById('q'),st=document.getElementById('st'),dlg=document.getElementById('dlg');
+const ST={latest:'latest',stable:'stable',experimental:'experimental','in-development':'in development',unknown:'Unknown'};
+const badge=s=>{s=ST[s]?s:'unknown';return '<span class="st st-'+s+'" title="Release status">'+ST[s]+'</span>'};
+const KIND={runtime:'runtime',tags:'tags'};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 document.getElementById('origin').textContent=location.origin;
-async function load(){const r=await fetch('filters?q='+encodeURIComponent(q.value)+'&limit=500');const d=await r.json();
+async function load(){const r=await fetch('filters?q='+encodeURIComponent(q.value)+(st.value?'&status='+st.value:'')+'&limit=500');const d=await r.json();
 document.getElementById('count').textContent=d.total+' filter'+(d.total===1?'':'s');
-if(!d.filters.length){grid.innerHTML='<div class="empty">No filters published yet. <code>bevara publish</code> from a filter directory to add one.</div>';return}
-grid.innerHTML=d.filters.map(f=>'<div class="card" data-n="'+esc(f.name)+'"><h3>'+esc(f.name)+'<small>'+esc(f.latest)+'</small></h3><p>'+esc(f.description||'')+'</p>'+(f.deprecated?'<div class="dep">deprecated: '+esc(f.deprecated)+'</div>':'')+'<div class="tags">'+[...(f.support||[]),...(f.formats||[])].map(t=>'<span>'+esc(t)+'</span>').join('')+'</div><p class="muted">'+(f.license?esc(f.license)+' · ':'')+f.downloads+' downloads</p></div>').join('')}
+if(!d.filters.length){grid.innerHTML=st.value||q.value?'<div class="empty">No filter matches.</div>':'<div class="empty">No filters published yet. <code>bevara publish</code> from a filter directory to add one.</div>';return}
+grid.innerHTML=d.filters.map(f=>'<div class="card" data-n="'+esc(f.name)+'"><h3>'+esc(f.name)+'<small>'+esc(f.latest)+'</small>'+badge(f.status)+'</h3><p>'+esc(f.description||'')+'</p>'+(f.deprecated?'<div class="dep">deprecated: '+esc(f.deprecated)+'</div>':'')+'<div class="tags">'+[...(KIND[f.kind]?[KIND[f.kind]]:[]),...(f.support||[]),...(f.formats||[])].map(t=>'<span>'+esc(t)+'</span>').join('')+'</div><p class="muted">'+(f.license?esc(f.license)+' · ':'')+f.downloads+' downloads</p></div>').join('')}
 grid.addEventListener('click',async e=>{const c=e.target.closest('.card');if(!c)return;const r=await fetch('filters/'+c.dataset.n);const p=await r.json();const v=p.versions[p['dist-tags'].latest];
-dlg.innerHTML='<h2 style="margin-top:0">'+esc(p.name)+' <small class="muted">'+esc(v.version)+'</small></h2><p>'+esc(v.description||'')+'</p>'+(v.help?'<p class="muted">'+esc(v.help)+'</p>':'')+
+dlg.innerHTML='<h2 style="margin-top:0">'+esc(p.name)+' <small class="muted">'+esc(v.version)+'</small>'+badge(v.status)+'</h2><p>'+esc(v.description||'')+'</p>'+(v.help?'<p class="muted">'+esc(v.help)+'</p>':'')+
 '<pre>bevara install '+esc(p.name)+'</pre><pre>&lt;video is="universal-video_1" using="mm_solver_1.0.1" with="'+esc(v.dist.file.replace(/\\.wasm$/,''))+'" src="…"&gt;</pre>'+
-'<table><tr><th>Signature</th><td>'+(v.signature?'Ed25519 '+esc(v.signature.keyId)+' · log entry #'+v.signature.logSeq+' <span class="muted">'+esc(v.signature.logHash.slice(0,16))+'…</span>':'<span class="dep">unsigned</span>')+'</td></tr><tr><th>GPAC filters</th><td>'+esc((v.filters||[]).join(', '))+'</td></tr><tr><th>Formats</th><td>'+esc((v.formats||[]).join(', '))+'</td></tr><tr><th>License</th><td>'+esc(v.license||'—')+'</td></tr><tr><th>Patents</th><td>'+(v.patents?'<span class="'+(v.patents.status==='licence-required'||v.patents.status==='under-review'?'dep':'')+'">'+esc(v.patents.status)+'</span>'+(v.patents.regions&&v.patents.regions.length?' in '+esc(v.patents.regions.join(', ')):'')+(v.patents.note?' <span class="muted">'+esc(v.patents.note)+'</span>':''):'<span class="dep">undeclared</span>')+'</td></tr><tr><th>Wasm</th><td><a href="'+esc(v.dist.wasm)+'">'+esc(v.dist.file)+'</a> · '+(v.dist.size/1024).toFixed(0)+' kB ('+(v.dist.brSize/1024).toFixed(0)+' kB brotli)</td></tr><tr><th>Sources</th><td>'+(v.sources?'<a href="'+esc(v.sources)+'">'+esc(v.sources)+'</a>':'—')+'</td></tr><tr><th>Owners</th><td>'+esc(p.owners.join(', '))+'</td></tr><tr><th>Versions</th><td>'+Object.keys(p.versions).map(esc).join(', ')+'</td></tr></table>'+
+'<table><tr><th>Status</th><td>'+badge(v.status)+'</td></tr><tr><th>Signature</th><td>'+(v.signature?'Ed25519 '+esc(v.signature.keyId)+' · log entry #'+v.signature.logSeq+' <span class="muted">'+esc(v.signature.logHash.slice(0,16))+'…</span>':'<span class="dep">unsigned</span>')+'</td></tr><tr><th>GPAC filters</th><td>'+esc((v.filters||[]).join(', '))+'</td></tr><tr><th>Formats</th><td>'+esc((v.formats||[]).join(', '))+'</td></tr><tr><th>License</th><td>'+esc(v.license||'—')+'</td></tr><tr><th>Patents</th><td>'+(v.patents?'<span class="'+(v.patents.status==='licence-required'||v.patents.status==='under-review'?'dep':'')+'">'+esc(v.patents.status)+'</span>'+(v.patents.regions&&v.patents.regions.length?' in '+esc(v.patents.regions.join(', ')):'')+(v.patents.note?' <span class="muted">'+esc(v.patents.note)+'</span>':''):'<span class="dep">undeclared</span>')+'</td></tr><tr><th>Wasm</th><td><a href="'+esc(v.dist.wasm)+'">'+esc(v.dist.file)+'</a> · '+(v.dist.size/1024).toFixed(0)+' kB ('+(v.dist.brSize/1024).toFixed(0)+' kB brotli)</td></tr><tr><th>Sources</th><td>'+(v.sources?'<a href="'+esc(v.sources)+'">'+esc(v.sources)+'</a>':'—')+'</td></tr><tr><th>Owners</th><td>'+esc(p.owners.join(', '))+'</td></tr><tr><th>Versions</th><td>'+Object.keys(p.versions).map(k=>esc(k)+badge(p.versions[k].status)).join(' · ')+'</td></tr></table>'+
 '<p style="text-align:right;margin-bottom:0"><button onclick="dlg.close()">Close</button></p>';dlg.showModal()});
-q.addEventListener('input',()=>{clearTimeout(q.t);q.t=setTimeout(load,150)});load();
+q.addEventListener('input',()=>{clearTimeout(q.t);q.t=setTimeout(load,150)});st.addEventListener('change',load);load();
 </script></body></html>`;
 }
 

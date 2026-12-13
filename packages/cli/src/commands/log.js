@@ -39,7 +39,7 @@ export async function run({ args, opts }) {
   const keys = await fetchKeys(client);
   console.log(table(entries.map((e) => {
     const r = e.record; const k = keys.get(e.keyId);
-    const what = r.type === 'publish' ? `${r.name}@${r.version} ${color.dim(r.wasmSha256.slice(0, 12) + '…')}` : r.type === 'yank' ? color.yellow(`${r.name}@${r.version} yanked by ${r.by}`) : `${r.name}${r.versions ? '@' + r.versions.join(',') : ''} ${r.message ? 'deprecated: ' + r.message : 'un-deprecated'} by ${r.by}`;
+    const what = r.type === 'publish' ? `${r.name}@${r.version} ${color.dim(r.wasmSha256.slice(0, 12) + '…')}` : r.type === 'yank' ? color.yellow(`${r.name}@${r.version} yanked by ${r.by}`) : r.type === 'status' ? `${r.name}@${r.versions.join(',')} status ${r.status} by ${r.by}` : `${r.name}${r.versions ? '@' + r.versions.join(',') : ''} ${r.message ? 'deprecated: ' + r.message : 'un-deprecated'} by ${r.by}`;
     return [color.dim('#' + e.seq), r.type, what, k?.registry ? color.dim('registry') : (k?.user ?? '?'), color.dim(e.createdAt.slice(0, 19))];
   })));
   console.log(color.dim(`\nhead #${checkpoint.seq} ${checkpoint.head.slice(0, 16)}… (${registry})`));

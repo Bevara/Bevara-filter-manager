@@ -196,7 +196,7 @@ directly (newest non-deprecated version, brotli, CORS).
 | `bevara test <file>` | run a real pipeline on a file and report whether it decodes |
 | `bevara bench <file>` | measure decoding performance, compare combinations |
 | `bevara build` / `pack` / `publish` `[dir]` | build with Emscripten, tarball, upload (`-B <dir>` for the build directory) |
-| `bevara unpublish` / `deprecate` / `owner` | maintain published filters |
+| `bevara unpublish` / `deprecate` / `status` / `owner` | maintain published filters (`status`: latest, stable, experimental, in-development, unknown) |
 | `bevara advisory add/rm/ls` | admin: advisories surfaced by `audit` |
 | `bevara key generate/ls/revoke` | Ed25519 key that signs the published filter (created automatically) |
 | `bevara log [--verify]` | read or fully verify the registry's append-only log |

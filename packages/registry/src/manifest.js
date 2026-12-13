@@ -46,6 +46,13 @@ export function patentNotice(patents) {
     : `its patent status is under review${where}: a licence may be required`;
   return `${what}${patents.note ? ` (${patents.note})` : ''}`;
 }
+/* Release status of a version, as the catalog shows it: what its publisher
+ * says of it. Declared in bevara.json ("status"), changed afterwards by the
+ * owners (bevara status); a version that never said is "unknown". */
+export const RELEASE_STATUSES = ['latest', 'stable', 'experimental', 'in-development', 'unknown'];
+// "In development", "in_development" and "Stable" are read as the canonical values.
+export const releaseStatus = (s) => (typeof s === 'string' ? s.trim().toLowerCase().replace(/[\s_]+/g, '-') : s);
+
 // A tag script: the definition of a universal element, <name>_<generation>.js.
 export const TAG_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9.-]*(?:_[A-Za-z0-9.-]+)*_\d+\.js$/;
 export const SUPPORT_VALUES = ['image', 'audio', 'video', 'canvas', 'text', 'subtitle', 'container', 'other'];
@@ -111,8 +118,8 @@ export function validateManifest(m, { forPublish = false } = {}) {
   if (m.keywords !== undefined && !isStrArray(m.keywords)) errors.push('"keywords" must be an array of strings');
   if (m.using !== undefined) {
     if (!isStrArray(m.using) || !m.using.length || !m.using.every((u) => splitModule(u)))
-      errors.push('"using" must list the solvers the module links against, as pages name them (["mm_solver_1.0.1"], ["mm_solver_minimal_1.0.1", "mm_solver_1.0.1"])');
-  } else if (forPublish && !runtime && !tags) errors.push('"using" must list the runtimes (solvers) the filter links against, as pages name them: ["mm_solver_minimal_1.0.1"], ["mm_solver_1.0.1"] - each must be published on the registry');
+      errors.push('"using" must list the solvers the module links against, as pages name them (["mm_solver_1.0.9"], ["mm_solver_minimal_1.0.1", "mm_solver_1.0.9"])');
+  } else if (forPublish && !runtime && !tags) errors.push('"using" must list the runtimes (solvers) the filter links against, as pages name them: ["mm_solver_minimal_1.0.1"], ["mm_solver_1.0.9"] - each must be published on the registry');
   if (m.license !== undefined && !isStr(m.license)) errors.push('"license" must be a string (SPDX identifier)');
   if (m.license === undefined && forPublish) warnings.push('no licence: add a LICENCE file (an "SPDX-License-Identifier:" line makes it exact)');
   // Patent status: any status is published and served, but users are told.
@@ -125,6 +132,7 @@ export function validateManifest(m, { forPublish = false } = {}) {
     if (m.patents.regions !== undefined && !(isStrArray(m.patents.regions) && m.patents.regions.every((r) => /^[A-Z]{2}$/.test(r)))) errors.push('"patents.regions" must list ISO 3166 country codes where the restriction applies (["US", "JP"]); absent means everywhere');
     if (m.patents.checked !== undefined && !(isStr(m.patents.checked) && /^\d{4}-\d{2}-\d{2}$/.test(m.patents.checked))) errors.push('"patents.checked" must be the date of the review, YYYY-MM-DD');
   }
+  if (m.status !== undefined && !RELEASE_STATUSES.includes(releaseStatus(m.status))) errors.push(`"status" must be one of ${RELEASE_STATUSES.join(', ')} (got ${JSON.stringify(m.status)})`);
   if (m.priority !== undefined && !(Number.isInteger(m.priority) && m.priority >= 0 && m.priority <= 255)) errors.push('"priority" must be an integer in [0, 255] (lower = preferred)');
   if (m.projects !== undefined && !isStrArray(m.projects)) errors.push('"projects" must list the upstream projects the module is built from (["ffmpeg"])');
   if (m.project !== undefined && !isStr(m.project)) errors.push('"project" must be a string');
@@ -193,11 +201,12 @@ export function normalizeManifest(m) {
     keywords: [],
     dependencies: {},
     ...m,
+    ...(m?.status !== undefined ? { status: releaseStatus(m.status) } : {}),
   };
 }
 
 // Fields that are meaningful once published (everything a consumer needs).
-export const PUBLIC_FIELDS = ['name', 'version', 'abi', 'kind', 'builtins', 'tags', 'extends', 'emsdk', 'module', 'description', 'filters', 'support', 'formats', 'extension', 'using', 'keywords', 'license', 'patents', 'priority', 'caps', 'projects', 'language', 'inputs', 'outputs', 'sources', 'homepage', 'filter_source', 'dependencies', 'help', 'author'];
+export const PUBLIC_FIELDS = ['name', 'version', 'abi', 'kind', 'builtins', 'tags', 'extends', 'emsdk', 'module', 'description', 'filters', 'support', 'formats', 'extension', 'using', 'keywords', 'license', 'patents', 'status', 'priority', 'caps', 'projects', 'language', 'inputs', 'outputs', 'sources', 'homepage', 'filter_source', 'dependencies', 'help', 'author'];
 
 export function publicManifest(m) {
   const out = {};

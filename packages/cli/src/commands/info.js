@@ -1,5 +1,6 @@
 import { log, color, table, formatBytes, CliError } from '../lib/ui.js';
 import { patentNotice } from '../lib/manifest.js';
+import { statusLabel } from './status.js';
 import { clientFor, Project } from '../lib/ctx.js';
 import { parseSpec, pickVersion } from '../lib/resolve.js';
 
@@ -20,6 +21,7 @@ export async function run({ args, opts }) {
   if (v.help) console.log(color.dim(v.help));
   console.log();
   const rows = [
+    ['Status', statusLabel(v.status)],
     ['GPAC filters', (v.filters ?? []).join(', ')],
     ['Formats', (v.formats ?? []).join(', ')],
     ['Support', (v.support ?? []).join(', ')],
@@ -35,7 +37,7 @@ export async function run({ args, opts }) {
     ['Published', `${v.publishedAt} by ${v.publishedBy}`],
     ['Signature', v.signature ? `${v.signature.keyId} · log #${v.signature.logSeq} ${color.dim(v.signature.logHash?.slice(0, 16) + '…')}` : color.yellow('unsigned')],
     ['Owners', p.owners.join(', ')],
-    ['Versions', Object.keys(p.versions).map((x) => (x === version ? color.green(x) : x)).join(', ')],
+    ['Versions', Object.keys(p.versions).map((x) => `${x === version ? color.green(x) : x}${p.versions[x].status && p.versions[x].status !== 'unknown' ? color.dim(` (${p.versions[x].status})`) : ''}`).join(', ')],
     ['Downloads', p.downloads],
   ];
   console.log(table(rows.map(([k, val]) => [color.dim(k), val])));

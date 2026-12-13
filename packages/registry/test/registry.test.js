@@ -679,3 +679,58 @@ describe('patent status', () => {
     assert.ok(old.data.errors.some((e) => /replaced by "patents"/.test(e)));
   });
 });
+
+describe('release status', () => {
+  let reg, api, alice, bob;
+  before(async () => { reg = await startRegistry(); api = reg.api; alice = await signup(api, 'alice'); bob = await signup(api, 'bob'); });
+  after(() => reg.close());
+
+  test('declared at publish, unknown when not, validated', async () => {
+    assert.equal((await publish(api, alice, manifest({ status: 'In development' }))).status, 201);
+    assert.equal((await publish(api, alice, manifest({ version: '1.1.0' }))).status, 201);
+    const bad = await publish(api, alice, manifest({ version: '1.2.0', status: 'beta' }));
+    assert.equal(bad.status, 400);
+    assert.ok(bad.data.errors.some((e) => /"status" must be one of latest, stable, experimental, in-development, unknown/.test(e)));
+    const p = (await api('GET', '/filters/dummy')).data;
+    assert.equal(p.versions['1.0.0'].status, 'in-development');
+    assert.equal(p.versions['1.1.0'].status, 'unknown');
+    // The runtime published for "using" has no status either.
+    const list = (await api('GET', '/filters')).data.filters;
+    assert.deepEqual(Object.fromEntries(list.map((f) => [f.name, f.status])), { 'bevara:dummy': 'unknown', 'bevara:mm_solver': 'unknown' });
+  });
+
+  test('owners change it, per version or range; shown in the listing, the index and the log', async () => {
+    assert.equal((await api('POST', '/filters/mm_solver/status', { token: bob, body: { status: 'stable' } })).status, 403);
+    assert.equal((await api('POST', '/filters/mm_solver/status', { token: alice, body: { status: 'beta' } })).status, 400);
+    let r = await api('POST', '/filters/mm_solver/status', { token: alice, body: { status: 'stable' } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.data.versions, ['1.0.1']);
+    r = await api('POST', '/filters/dummy/status', { token: alice, body: { version: '>=1.0.0', status: 'experimental' } });
+    assert.deepEqual(r.data.versions, ['1.0.0', '1.1.0']);
+    r = await api('POST', '/filters/dummy/status', { token: alice, body: { version: '1.1.0', status: 'latest' } });
+    assert.deepEqual(r.data.versions, ['1.1.0']);
+    assert.equal((await api('POST', '/filters/dummy/status', { token: alice, body: { version: '9.9.9', status: 'stable' } })).status, 404);
+
+    assert.equal((await api('GET', '/filters/dummy/1.0.0')).data.status, 'experimental');
+    assert.equal((await api('GET', '/filters/dummy/1.1.0')).data.status, 'latest');
+    assert.equal((await api('GET', '/filters?status=latest')).data.filters.map((f) => f.name).join(), 'bevara:dummy');
+    assert.equal((await api('GET', '/filters?status=stable')).data.filters.map((f) => f.name).join(), 'bevara:mm_solver');
+    const idx = (await api('GET', '/accessors/index.json')).data;
+    assert.equal(idx.filters[0].status, 'latest');
+    assert.equal(idx.runtimes[0].status, 'stable');
+    const audit = (await api('POST', '/-/audit', { body: { filters: { dummy: '1.0.0' } } })).data;
+    assert.equal(audit.report.dummy.version.status, 'experimental');
+    const log = (await api('GET', '/-/log?name=bevara:dummy')).data.entries.map((e) => e.record).filter((x) => x.type === 'status');
+    assert.deepEqual(log.map((x) => [x.versions.join(), x.status]), [['1.0.0,1.1.0', 'experimental'], ['1.1.0', 'latest']]);
+
+    // "unknown" clears it.
+    await api('POST', '/filters/mm_solver/status', { token: alice, body: { status: 'unknown' } });
+    assert.equal((await api('GET', '/filters/mm_solver/latest')).data.status, 'unknown');
+  });
+
+  test('the catalog page shows the statuses', async () => {
+    const page = (await api('GET', '/')).data;
+    for (const label of ['latest', 'stable', 'experimental', 'in development', 'Unknown']) assert.ok(page.includes(`>${label}</span>`), label);
+    assert.ok(page.includes('<select id="st"'));
+  });
+});

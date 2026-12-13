@@ -3,6 +3,7 @@ import path from 'node:path';
 import { log, color, table, formatBytes, CliError } from '../lib/ui.js';
 import { clientFor, Project } from '../lib/ctx.js';
 import { isRestricted, splitModule } from '../lib/manifest.js';
+import { statusLabel } from './status.js';
 
 // The patent status, yellow when users must be told.
 const patentCell = (p) => (!p?.status ? color.dim('?') : isRestricted(p) ? color.yellow(p.status) : p.status);
@@ -127,14 +128,14 @@ async function listRemote(project, opts, what) {
   if (what === 'tags') {
     if (!known || !tagPkgs.length) return log.info(`no tags package published on ${registry} yet ${color.dim('(bevara publish --build in the player, which holds universal-tags.json)')}`);
     console.log(`${tagPkgs.length} tags package${tagPkgs.length === 1 ? '' : 's'} on ${color.dim(registry)}\n`);
-    const theader = ['Package', 'Version', 'Scripts', 'Extends', 'Description'];
+    const theader = ['Package', 'Version', 'Status', 'Scripts', 'Extends', 'Description'];
     if (opts.long) theader.push('License', 'Downloads');
     console.log(table(tagPkgs.map((t) => {
       const ext = Object.entries(t.extends ?? {}).map(([s, b]) => `${s.replace(/\.js$/, '')} ← ${b}`).join(', ');
-      const row = [t.deprecated ? color.yellow(t.name) : color.bold(t.name), t.latest ?? '', (t.tags ?? []).map((x) => x.replace(/\.js$/, '')).join(', '), ext || color.dim('-'), (t.description ?? '').slice(0, 50)];
+      const row = [t.deprecated ? color.yellow(t.name) : color.bold(t.name), t.latest ?? '', statusLabel(t.status), (t.tags ?? []).map((x) => x.replace(/\.js$/, '')).join(', '), ext || color.dim('-'), (t.description ?? '').slice(0, 50)];
       if (opts.long) row.push(t.license ?? '', String(t.downloads));
       return row;
-    }), { header: theader.map(color.bold), shrink: [2, 3, 4, 5] }));
+    }), { header: theader.map(color.bold), shrink: [3, 4, 5, 6] }));
     return;
   }
   if (what === 'runtimes') {
@@ -142,24 +143,24 @@ async function listRemote(project, opts, what) {
     if (!runtimes.length) return log.info(`no runtime published on ${registry} yet ${color.dim('(bevara publish --build in a solver directory)')}`);
     console.log(`${runtimes.length} runtime${runtimes.length === 1 ? '' : 's'} on ${color.dim(registry)}\n`);
     const used = (r) => filters.filter((f) => f.using?.some((u) => baseOf(u) === baseOf(moduleOf(r)))).length;
-    const rheader = ['Runtime', 'Version', 'using=', 'emsdk', 'Built-in filters', 'Used by'];
+    const rheader = ['Runtime', 'Version', 'Status', 'using=', 'emsdk', 'Built-in filters', 'Used by'];
     if (opts.long) rheader.push('Size', 'Brotli', 'License', 'Downloads');
     console.log(table(runtimes.map((r) => {
-      const row = [r.deprecated ? color.yellow(r.name) : color.bold(r.name), r.latest ?? '', moduleOf(r), r.emsdk ?? color.dim('?'), (r.builtins ?? []).join(','), `${used(r)} filter${used(r) === 1 ? '' : 's'}`];
+      const row = [r.deprecated ? color.yellow(r.name) : color.bold(r.name), r.latest ?? '', statusLabel(r.status), moduleOf(r), r.emsdk ?? color.dim('?'), (r.builtins ?? []).join(','), `${used(r)} filter${used(r) === 1 ? '' : 's'}`];
       if (opts.long) row.push(formatBytes(r.size), formatBytes(r.brSize), r.license ?? '', String(r.downloads));
       return row;
-    }), { header: rheader.map(color.bold), shrink: [4, 8] }));
+    }), { header: rheader.map(color.bold), shrink: [5, 9] }));
     return;
   }
 
   console.log(`${filters.length} filter${filters.length === 1 ? '' : 's'} on ${color.dim(registry)}\n`);
-  const header = ['Filter', 'Version', 'Description', 'Formats', 'Support', 'Runtimes', 'emsdk', 'Patents'];
+  const header = ['Filter', 'Version', 'Status', 'Description', 'Formats', 'Support', 'Runtimes', 'emsdk', 'Patents'];
   if (opts.long) header.push('Size', 'Brotli', 'License', 'Downloads');
   console.log(table(filters.map((f) => {
-    const row = [f.deprecated ? color.yellow(f.name) : color.bold(f.name), f.latest ?? '', (f.description ?? '').slice(0, 60), (f.formats ?? []).join(','), (f.support ?? []).join(','), runtimeCell(f), f.emsdk ?? color.dim('?'), patentCell(f.patents)];
+    const row = [f.deprecated ? color.yellow(f.name) : color.bold(f.name), f.latest ?? '', statusLabel(f.status), (f.description ?? '').slice(0, 60), (f.formats ?? []).join(','), (f.support ?? []).join(','), runtimeCell(f), f.emsdk ?? color.dim('?'), patentCell(f.patents)];
     if (opts.long) row.push(formatBytes(f.size), formatBytes(f.brSize), f.license ?? '', String(f.downloads));
     return row;
-  }), { header: header.map(color.bold), shrink: [2, 3, 4, 5, 10] }));
+  }), { header: header.map(color.bold), shrink: [3, 4, 5, 6, 11] }));
 
   if (known && !runtimes.length) console.log(color.dim('\nno runtime published: filters cannot be loaded until one is (bevara publish --build in a solver directory)'));
   if (!known) console.log(color.dim('\nthis registry predates runtime packages: "Runtimes" is unknown'));
